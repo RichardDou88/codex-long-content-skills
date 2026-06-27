@@ -1,4 +1,4 @@
-﻿---
+---
 name: long-doc-builder
 description: >-
   Long document (.docx / .pdf) page-by-page construction workflow with mandatory context compression.

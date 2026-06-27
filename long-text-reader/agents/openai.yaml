@@ -1,4 +1,4 @@
-interface:
+﻿interface:
   display_name: "长文本分块读取器"
   short_description: "分块读取长文本和知识库，即时压缩防止上下文溢出"
   brand_color: "#2563EB"

@@ -1,4 +1,4 @@
-﻿---
+---
 name: long-text-reader
 description: >-
   Chunked reading with mandatory context compression for long text files and knowledge bases.
