@@ -1,4 +1,4 @@
----
+﻿---
 name: long-text-reader
 description: >-
   Chunked reading with mandatory context compression for long text files and knowledge bases.
@@ -10,6 +10,44 @@ description: >-
 ---
 
 # Long Text Reader
+
+## ��� MANDATORY: Quick Start (read this first)
+
+**��� 如果违反以下任何一条规则，你将导致上下文溢出，对话卡死。**
+
+### Four Non-Negotiable Rules
+
+1. **读任何 >300 行的文件 = 绝对禁止用 `Get-Content` 或 `cat` 读全文**
+   必须用 chunk_reader.py 分块读取。
+
+2. **chunk_reader.py 的精确路径**：
+   ```powershell
+   C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-text-reader\scripts\chunk_reader.py read --file "<文件路径>" --start <起始行> --lines <块大小> --overlap <重叠行数>
+   ```
+
+3. **每读完一个 chunk = 必须立即压缩**：
+   提取 1-2 句摘要，追加到阅读摘要中，丢弃原始文本。
+   不要保留未压缩的 chunk 内容在上下文中。
+
+4. **读取前必须先用 estimate 评估规模**：
+   ```powershell
+   C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-text-reader\scripts\chunk_reader.py estimate --file "<文件路径>"
+   ```
+
+### 反模式 — 绝对禁止
+
+- ��� `Get-Content <大文件>` 或 `cat <大文件>` — 这将把整个文件加载到上下文
+- ��� 一次性读取整个文件再做分析
+- ��� 保留多个 chunk 的原始文本在上下文中不压缩
+- ��� 用 `rg` 搜索后直接 `Get-Content` 显示大段匹配结果
+
+### 正确的读取流程（每次读文件都必须走）
+
+```
+estimate -> 确定块大小 -> read chunk 1 -> 压缩摘要 -> read chunk 2 -> 压缩摘要 -> ... -> 交付最终摘要
+```
+
+---
 
 ## Overview
 
@@ -25,42 +63,39 @@ Activate before reading when ANY of these are true:
 
 - Reading/analyzing/searching a large file of any format
 - User mentions knowledge base, reference docs, long text, logs, data files
-- File exceeds 500 lines or 50KB (check with wc -l or Get-Content | Measure-Object)
+- File exceeds 500 lines or 50KB (check with estimate command below)
 - User pastes a large block of text (more than one screen)
 - Context output starts slowing or auto-compression fires during reading
 
-Default rule: when in doubt, activate. Chunked reading costs far less than a context crash.
+**Default rule: when in doubt, activate. Chunked reading costs far less than a context crash.**
 
 ## Core Workflow
 
-### Phase 0: Assessment
+### Phase 0: Assessment [MANDATORY — ALWAYS RUN THIS FIRST]
 
 Before touching content, measure the target:
 
-```bash
-# Line count and file size (Linux/macOS)
-wc -l <file>
-# PowerShell
-(Get-Content <file> | Measure-Object -Line).Lines
+```powershell
+C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-text-reader\scripts\chunk_reader.py estimate --file <file_path>
 ```
 
-Choose chunk strategy:
+Choose chunk strategy based on estimate output:
 
-| File size | Chunk size | Method |
-|-----------|-----------|--------|
-| < 300 lines | Read all at once (no skill needed) | cat / Get-Content |
-| 300-1000 lines | 200 lines per chunk | chunk_reader.py |
-| 1000-5000 lines | 150 lines per chunk | chunk_reader.py |
-| > 5000 lines | 100 lines per chunk + search first | chunk_reader.py search then read |
+| File size | Chunk size | Overlap | Method |
+|-----------|-----------|---------|--------|
+| < 300 lines | Read all at once (no skill needed) | 0 | cat / Get-Content |
+| 300-1000 lines | 200 lines per chunk | 30 | chunk_reader.py |
+| 1000-5000 lines | 150 lines per chunk | 25 | chunk_reader.py |
+| > 5000 lines | 100 lines per chunk + search first | 20 | chunk_reader.py search then read |
 
 ### Phase 1: Chunked Read Loop
 
 Repeat per chunk:
 
-#### Step 1: Read current chunk
+#### Step 1: Read current chunk [MANDATORY — use chunk_reader.py, NEVER Get-Content]
 
-```bash
-python scripts/chunk_reader.py read --file <path> --start <line> --lines <N> --overlap <O>
+```powershell
+C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-text-reader\scripts\chunk_reader.py read --file <path> --start <N> --lines <M> --overlap <O>
 ```
 
 Outputs line range and text content with optional overlap markers for continuity.
@@ -73,9 +108,9 @@ After reading the chunk, extract:
 - Structure markers: headings, section boundaries, list items
 - Relevance to user question (if any)
 
-#### Step 3: Compress and store
+#### Step 3: Compress and store [MANDATORY — MUST compress before next chunk]
 
-Compress the chunk into a structured summary. Discard raw text.
+Compress the chunk into a structured summary. Discard raw text. Only output the updated summary.
 
 Reading summary format:
 
@@ -102,7 +137,7 @@ Scope: <N lines / M KB>, read: <done>/<total>
 
 #### Step 4: Continue
 
-Proceed to next chunk with compressed summary only. Never keep raw chunk text in context.
+Proceed to next chunk with compressed summary only. **Never keep raw chunk text in context.**
 
 ### Phase 2: Finalize
 
@@ -116,12 +151,12 @@ After all chunks read:
 
 Chunked reading is inherently lossy. These rules prevent knowledge fragmentation.
 
-### Overlap Strategy
+### Overlap Strategy [MANDATORY — always use --overlap]
 
 Every chunk read MUST use overlap to capture cross-boundary content:
 
-```bash
-python scripts/chunk_reader.py read --file <path> --start <N> --lines 150 --overlap 25
+```powershell
+C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-text-reader\scripts\chunk_reader.py read --file <path> --start <N> --lines 150 --overlap 25
 ```
 
 The overlap does two things:
@@ -205,10 +240,11 @@ When the user has a specific question (e.g. "what port is configured?"):
 2. Use chunk_reader to read only the matched area plus context
 3. Compress and answer
 
-```bash
-# Search then targeted read
+```powershell
+# Step 1: Search
 rg -n "keyword" <file>
-python scripts/chunk_reader.py read --file <file> --start <match_line - 10> --lines 30
+# Step 2: Targeted read with context
+C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-text-reader\scripts\chunk_reader.py read --file <file> --start <match_line - 10> --lines 30 --overlap 0
 ```
 
 ## Multi-File Knowledge Bases
@@ -230,17 +266,20 @@ When reading a directory of knowledge base files:
 
 ### chunk_reader.py
 
-```bash
-# Read line range with line numbers
-python scripts/chunk_reader.py read --file <path> --start <N> --lines <M>
+Full path: `D:\.codex\skills\long-text-reader\scripts\chunk_reader.py`
+Python runtime: `C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe`
+
+```powershell
+# Read line range with line numbers and overlap
+C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-text-reader\scripts\chunk_reader.py read --file <path> --start <N> --lines <M> [--overlap <N>]
 
 # Estimate file scale
-python scripts/chunk_reader.py estimate --file <path>
+C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-text-reader\scripts\chunk_reader.py estimate --file <path>
 
 # Search with context
-python scripts/chunk_reader.py search --file <path> --pattern <regex> [--context <lines>]
+C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-text-reader\scripts\chunk_reader.py search --file <path> --pattern <regex> [--context <lines>]
 ```
 
 ## Context Compression Rules
 
-See references/compression_rules.md for detailed keep-vs-drop rules when compressing each chunk.
+See references/compression_rules.md (path: `D:\.codex\skills\long-text-reader\references\compression_rules.md`) for detailed keep-vs-drop rules when compressing each chunk.

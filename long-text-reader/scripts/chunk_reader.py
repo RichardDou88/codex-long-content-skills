@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Chunk reader for long-text-reader skill.
 
 Reads text files in chunks with optional overlap to preserve cross-boundary continuity.
@@ -21,7 +21,7 @@ def _read_file(filepath):
         print(f"[ERROR] File not found: {filepath}", file=sys.stderr)
         return None, None
 
-    encodings = ["utf-8", "utf-8-sig", "gbk", "latin-1"]
+    encodings = ["utf-8-sig", "utf-8", "gbk", "latin-1"]
     for enc in encodings:
         try:
             with open(filepath, "r", encoding=enc) as fh:
@@ -102,7 +102,7 @@ def cmd_estimate(args):
     size_bytes = os.path.getsize(args.file)
 
     lines = None
-    for enc in ["utf-8", "utf-8-sig", "gbk", "latin-1"]:
+    for enc in ["utf-8-sig", "utf-8", "gbk", "latin-1"]:
         try:
             with open(args.file, "r", encoding=enc) as fh:
                 lines = fh.readlines()
