@@ -1,0 +1,5 @@
+﻿interface:
+  display_name: "长文档分页构建器"
+  short_description: "逐页构建长文档并压缩上下文，防止溢出卡死"
+  brand_color: "#16A34A"
+  default_prompt: "用 long-doc-builder 分页构建一份多页文档"
