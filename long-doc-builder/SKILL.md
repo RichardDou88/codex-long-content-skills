@@ -1,4 +1,4 @@
----
+﻿---
 name: long-doc-builder
 description: >-
   Long document (.docx / .pdf) page-by-page construction workflow with mandatory context compression.
@@ -10,6 +10,36 @@ description: >-
 ---
 
 # Long Document Builder
+
+## ��� MANDATORY: Quick Start (read this first)
+
+**��� THIS SKILL HAS ABSOLUTE REQUIREMENTS. Violating any of them WILL cause context overflow and conversation death.**
+
+### Three Non-Negotiable Rules
+
+1. **每完成一页 = 必须跑 checkpoint**：
+   ```powershell
+   C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-doc-builder\scripts\checkpoint.py save --docx "<当前docx路径>" --page <页码> --output-dir "<工作目录>\checkpoints" --summary "<1句摘要>"
+   ```
+
+2. **每完成一页 = 必须压缩上下文**：
+   将该页内容提炼为 1-2 句摘要，追加到「持久摘要」中，然后丢弃该页原始文本。
+   不要输出该页的完整内容，只输出更新后的持久摘要。
+
+3. **render_docx.py 的路径是固定的**：
+   ```powershell
+   C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\plugins\cache\openai-primary-runtime\documents\26.622.11653\skills\documents\render_docx.py "<docx路径>" --pages 1-999 --output_dir "<输出目录>"
+   ```
+
+### FAILSAFE: 如果感觉上下文开始变慢
+
+立即执行以下操作，不要等到真正卡死：
+1. 保存当前 DOCX 文件
+2. 运行 checkpoint save
+3. 输出当前持久摘要
+4. 告诉用户：「文档已保存到 checkpoint，请在新对话中说"继续构建 P<N+1>"」
+
+---
 
 ## 概述
 
@@ -41,7 +71,7 @@ description: >-
 
 **持久摘要格式**：
 
-`
+```
 ## 文档大纲
 - 章节1 (预估 P1-P2): <内容概要>
 - 章节2 (预估 P3-P5): <内容概要>
@@ -57,7 +87,7 @@ description: >-
 P1: [待构建]
 P2: [待构建]
 ...
-`
+```
 
 ### 阶段二：逐页构建循环
 
@@ -65,22 +95,18 @@ P2: [待构建]
 
 #### Step 1: 回复进度
 
-在新的一轮对话中，先根据「持久摘要」回复当前进度，让模型理解已完成和待完成的内容。
+在新的对话轮次中，先根据「持久摘要」回复当前进度，让模型理解已完成和待完成的内容。
 
 #### Step 2: 写入该页内容
 
 使用 python-docx 将当前页的内容追加到文档中。注意：
 - 使用 documents skill 规定的 OOXML 级别操作
-- 严格遵循持久摘要中的风格令牌
+- 严格遵守持久摘要中的风格令牌
 - 确保页面内容在物理边界内不溢出
 
-#### Step 3: 渲染验证
+#### Step 3: 渲染验证 **[MANDATORY]**
 
-运行 documents skill 的 render_docx.py 将当前文档渲染为 PNG：
-
-`ash
-python <path-to-documents-skill>/render_docx.py <docx-path> --output_dir <output-dir>
-`
+运行 documents skill 的 render_docx.py 将当前文档渲染为 PNG（精确路径见 Quick Start 第3条）：
 
 检查当前页（最后一页）的 PNG：
 - 文本是否被裁切
@@ -90,19 +116,16 @@ python <path-to-documents-skill>/render_docx.py <docx-path> --output_dir <output
 
 如有问题，修复后重新渲染，直到该页通过验证。
 
-#### Step 4: 保存 Checkpoint
+#### Step 4: 保存 Checkpoint **[MANDATORY — 不可跳过]**
 
-运行 scripts/checkpoint.py 将当前文档保存为检查点：
+运行 checkpoint.py（精确路径见 Quick Start 第1条），将当前 DOCX 保存为检查点。
 
-`ash
-python scripts/checkpoint.py save --docx <docx-path> --page <N> --output-dir <checkpoint-dir> --summary "<1-2句页面摘要>"
-`
+这会复制 DOCX 到 `<checkpoint-dir>/page-<N>.docx`，并记录元数据。
 
-这会将 DOCX 复制到 <checkpoint-dir>/page-<N>.docx，并记录元数据。
+#### Step 5: 压缩上下文 **[MANDATORY — 不可跳过]**
 
-#### Step 5: 压缩上下文
-
-读取 references/compression_rules.md，按照规则对该页内容执行压缩：
+读取 references/compression_rules.md（路径：`D:\.codex\skills\long-doc-builder\references\compression_rules.md`），
+按照规则对该页内容执行压缩：
 
 - **保留**：更新持久摘要中的 P<N> 条目为 1-2 句概述
 - **丢弃**：该页的原始文本、渲染日志、构建细节
@@ -110,19 +133,23 @@ python scripts/checkpoint.py save --docx <docx-path> --page <N> --output-dir <ch
 
 #### Step 6: 进入下一页
 
-以压缩后的持久摘要为起点，进入下一页的 Step 1。
+以压缩后的持久摘要为基础，进入下一页的构建循环。
+
+**反例——以下行为会导致上下文溢出**：
+- 在响应中输出该页的完整文本段落
+- 跳过 checkpoint 保存
+- 跨多页不压缩，累积所有页面内容在上下文中
+- 输出 python-docx 代码片段或渲染日志
 
 ## 跨页连续性保障
 
-逐页构建 + 压缩同样存在知识断裂的风险。以下机制确保跨页内容连贯。
+### 页面衔接 **[MANDATORY — 每页都必须执行]**
 
-### 页面 Overlap 感知
+每页摘要的最后一句必须包含衔接信息：
 
-构建当前页时，必须通过持久摘要感知上下页的衔接关系：
-
-- **上页尾部**：持久摘要中 `P<N-1>` 的最后一句必须写明该页以什么结尾
+- **上页结尾**：持久摘要中 P<N> 最后一句必须写明该页以什么结束
   （例如「P3 结尾：列出三种方案，尚未选定」）
-- **下页头部**：构建 `P<N>` 时，先检查上页结尾，确保本页开头自然衔接
+- **下页开头**：构建 P<N> 时，先检查上页结尾，确保本页开头自然衔接
 - 如果上页结尾是「以下是三个要点：1.」而本页从「4. 总结」开始，说明中间缺失——
   立即回退修正
 
@@ -131,7 +158,7 @@ python scripts/checkpoint.py save --docx <docx-path> --page <N> --output-dir <ch
 对复杂长文档，采用两轮构建：
 
 **第一轮 — 骨架构建**：快速完成全部页面，内容精简到要点级别。
-目标：验证结构合理、页数预估准确、无重大设计失误。
+目标：验证结构合理、页数预估准确、无重大设计错误。
 
 **第二轮 — 血肉填充**：回到第一页，逐页补充详细信息。
 此时已有完整文档结构，不会出现前后矛盾。
@@ -156,8 +183,8 @@ python scripts/checkpoint.py save --docx <docx-path> --page <N> --output-dir <ch
    - 严重（结构性问题）：停止当前页，先修正前页再继续
 
 3. **回退执行**：
-   ```bash
-   python scripts/checkpoint.py restore --page <N> --checkpoint-dir <dir> --output <docx>
+   ```powershell
+   C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-doc-builder\scripts\checkpoint.py restore --page <N> --checkpoint-dir <dir> --output <docx>
    ```
    回退到出问题的检查点，修正后重新构建后续页面
 
@@ -173,7 +200,7 @@ python scripts/checkpoint.py save --docx <docx-path> --page <N> --output-dir <ch
 - 未关闭项: P5 提到「详见附录」但附录尚未构建
 ```
 
-每完成一页后更新此区，确保不会出现「前文说过 X，后文却说非 X」的矛盾。
+每完成一页后更新此区，确保不会出现「前文说是 X，后文却说非 X」的矛盾。
 
 ### 收尾一致性检查
 
@@ -190,16 +217,19 @@ python scripts/checkpoint.py save --docx <docx-path> --page <N> --output-dir <ch
 
 1. **全文档渲染**：运行 render_docx.py 渲染全部页面，逐一检查所有 PNG
 2. **修复问题**：如有跨页不一致（字体漂移、间距偏差），修复后重新渲染
-3. **清理 Checkpoint**：运行 scripts/checkpoint.py clean --checkpoint-dir <dir> 删除中间文件
+3. **清理 Checkpoint**：
+   ```powershell
+   C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-doc-builder\scripts\checkpoint.py clean --checkpoint-dir <dir>
+   ```
 4. **交付**：仅交付最终的 .docx 文件，不附带 checkpoint 或 PNG
 
 ## 回退机制
 
 如果某一页出现严重问题需要回退：
 
-`ash
-python scripts/checkpoint.py restore --page <N> --checkpoint-dir <dir> --output <target-docx>
-`
+```powershell
+C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe D:\.codex\skills\long-doc-builder\scripts\checkpoint.py restore --page <N> --checkpoint-dir <dir> --output <target-docx>
+```
 
 这将把 page-<N>.docx 复制为当前工作文档，并从该检查点继续构建。
 
@@ -215,3 +245,12 @@ python scripts/checkpoint.py restore --page <N> --checkpoint-dir <dir> --output 
 6. 全部读取完成后，用持久摘要回复用户
 
 避免一次性加载整个文档的全部文本进入上下文。
+
+## 文件路径速查
+
+| 资源 | 绝对路径 |
+|------|---------|
+| checkpoint.py | `D:\.codex\skills\long-doc-builder\scripts\checkpoint.py` |
+| compression_rules.md | `D:\.codex\skills\long-doc-builder\references\compression_rules.md` |
+| render_docx.py | `D:\.codex\plugins\cache\openai-primary-runtime\documents\26.622.11653\skills\documents\render_docx.py` |
+| Python 运行时 | `C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe` |
